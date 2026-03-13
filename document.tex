@@ -1,0 +1,138 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{graphicx}
+\usepackage{geometry}
+\usepackage{verbatim}
+\usepackage{algorithm, algorithmicx, algpseudocode}
+\usepackage{hyperref}           % Liens cliquables
+\hypersetup{
+	colorlinks=true,
+	linkcolor=blue,
+	urlcolor=blue,
+	citecolor=blue
+}
+\geometry{margin=2.5cm}
+
+\title{Rapport TP2 -- Sécurité et Cryptographie Appliquée\\
+	Chiffrement par matrices inversibles (Hill)}
+\author{Touat Slimane Mustapha \\Djebbari Mounib \\ Master 1 RSSI Group 2\\
+	Université Djilali Liabbès, Sidi Bel Abbès}
+\date{2026}
+
+\begin{document}
+	\maketitle
+	
+	\section{Objectifs du TP}
+	
+	Ce TP porte sur l'implémentation du chiffrement de Hill modulo $27$, adapté aux messages textuels sur l'alphabet étendu $\{A,\dots,Z,\text{espace}\}$ de taille $27$ [file:6].  
+	Les objectifs sont : manipuler les matrices inversibles en arithmétique modulaire, implémenter chiffrement/déchiffrement, et explorer l'extension vers les corps finis de grande taille (premier de $256$ bits) [file:6].  
+	
+	\section{Cadre mathématique : $\mathbb{Z}/27\mathbb{Z}$}
+	
+	L'alphabet $\mathcal{A}$ a cardinalité $|\mathcal{A}|=27$, mappé sur l'anneau $\mathbb{Z}_{27} = \mathbb{Z}/27\mathbb{Z}$ [file:6].  
+	$\mathbb{Z}_{27}$ n'est \emph{pas} un corps : seuls les éléments copremiers avec $27$ sont inversibles [file:6].
+	
+	Pour une taille de bloc $n\in\mathbb{N}^*$, un message clair est découpé en vecteurs colonnes $M\in\mathbb{Z}_{27}^n$ [file:6].  
+	La clé est une matrice carrée $K\in M_n(\mathbb{Z}_{27})$ \emph{inversible}, i.e. $\gcd(\det(K),27)=1$ [file:6].  
+	
+	Le chiffrement est $C = K\cdot M \pmod{27}$, et le déchiffrement $M = K^{-1}\cdot C \pmod{27}$ [file:6].
+	
+	\section{Conditions d'inversibilité et génération de clés}
+	
+	\subsection{Modulo 27}
+	Une matrice $K$ est inversible $\Leftrightarrow \gcd(\det(K),27)=1$ [file:6].  
+	Algorithme de génération :
+	\begin{algorithmic}
+		\State Générer aléatoirement $K\in M_n(\mathbb{Z}_{27})$
+		\State Calculer $d = \det(K) \pmod{27}$
+		\While{$\gcd(d,27)\neq 1$}
+		\State Régénérer $K$
+		\EndWhile
+		\State Calculer $K^{-1}$ via Gauss-Jordan modulaire
+	\end{algorithmic}[file:6]
+	
+	\subsection{Extension : Corps fini $\mathbb{F}_p$ ($p$ premier $256$ bits)}
+	Générer un premier $p$ via test Miller-Rabin, puis dans $\mathbb{F}_p$ : $K$ inversible $\Leftrightarrow \det(K)\not\equiv 0\pmod{p}$ [file:6].  
+	Pas de chiffrement de messages (trop grand), seulement génération/inversion de matrices [file:6].
+	
+	\section{Implémentation en Rust}
+	
+	Le projet utilise \texttt{Cargo.toml} avec la crate \texttt{rand = "0.8"} pour la génération aléatoire [file:7].
+	
+	\begin{verbatim}
+		[package]
+		name = "tp2"
+		version = "0.1.0"
+		edition = "2024"
+		
+		[dependencies]
+		rand = "0.8"
+	\end{verbatim}[file:7]
+	
+	\subsection{Structure du programme}
+	\begin{itemize}
+		\item \textbf{Conversion texte $\leftrightarrow$ matrices} : Mapper $\mathcal{A}\to\{0,\dots,26\}$, découper en blocs de $n$, padding si nécessaire [file:6].
+		\item \textbf{Opérations modulaires} : Multiplication matricielle et Gauss-Jordan en $\mathbb{Z}_{27}$ [file:6].
+		\item \textbf{Chiffrement} : $C_i = K\cdot M_i \pmod{27}$ pour chaque bloc $i$.
+		\item \textbf{Déchiffrement} : $M_i = K^{-1}\cdot C_i \pmod{27}$.
+		\item \textbf{Extension moderne} : Génération de $p$ premier, matrices en $\mathbb{F}_p$ [file:6].
+	\end{itemize}
+	
+	\section{Exemple de chiffrement}
+	
+	Soit $n=2$, message ``BONJOUR'' ($12$ lettres $\to 6$ blocs), clé $K=\begin{pmatrix}3&5\\7&2\end{pmatrix}$ (à vérifier $\gcd(\det(K)=-29\equiv 25,27)=1$) [file:6].  
+	Après mapping et blocs : appliquer $C=K\cdot M\pmod{27}$, puis remapper vers texte.\\
+	
+	\begin{figure}[h!]
+		\centering
+		\includegraphics[width=0.9\linewidth]{log.png}
+		\caption{resultat sur le terminal dans vs code}
+		\label{fig:vs code log}
+	\end{figure}
+	
+	\section{Difficultés et solutions}
+	
+	\begin{itemize}
+		\item \textbf{Arithmétique modulaire} : Implémenter $\gcd$, inverse modulaire, Gauss-Jordan avec divisions via inverses [file:6].
+		\item \textbf{Rejet de matrices} : Taux de succès faible modulo $27$ (non-corps), d'où boucle de régénération [file:6].
+		\item \textbf{Padding} : Ajouter ``espace'' en fin de message pour multiple de $n$ [file:6].
+		\item \textbf{Rust} : Gérer les matrices via \texttt{nalgebra} ou implémentation manuelle ; \texttt{rand} pour $\mathbb{Z}_{27}$ uniforme [file:7].
+	\end{itemize}
+	
+	\section{Conclusion}
+	
+	Ce TP illustre les contraintes algébriques du chiffrement de Hill : vérification d'inversibilité stricte en $\mathbb{Z}_{27}$ vs simplicité en corps finis modernes [file:6].  
+	L'implémentation Rust valide la compréhension des matrices modulaires, préparant aux protocoles cryptographiques contemporains [file:6][file:7].
+	
+	\section{Code source GitHub}
+	
+	L'implémentation complète du chiffrement de Hill (modulo 27 + extension corps fini) est disponible sur GitHub :
+	
+	\textbf{\url{https://github.com/toautsliman/tp2-hill}}\\
+	Le dépôt contient :
+	\begin{itemize}
+		\item \texttt{Cargo.toml} avec dépendances \texttt{rand}[file:7]
+		\item \texttt{src/main.rs} : chiffrement, déchiffrement, Gauss-Jordan modulaire
+		\item Tests unitaires pour matrices inversibles
+		\item README avec exemples d'usage
+	\end{itemize}
+	
+	\section{Instructions de compilation et exécution}
+	
+	\begin{verbatim}
+		git clone https://github.com/touatsliman/tp2-hill.git
+		cd tp2-hill
+		cargo build
+		cargo run -- --help
+	\end{verbatim}
+	
+	Exemple d'usage :
+	\begin{verbatim}
+		cargo run
+	\end{verbatim}
+	
+\end{document}
